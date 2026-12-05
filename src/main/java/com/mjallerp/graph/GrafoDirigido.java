@@ -2,9 +2,12 @@ package com.mjallerp.graph;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 
 public class GrafoDirigido<T> {
@@ -148,6 +151,49 @@ public class GrafoDirigido<T> {
             sb.append('\n');
         }
         return sb.toString();
+    }
+
+    public List<List<T>> bfs(T inicio) {
+        validarVertice(inicio);
+        List<List<T>> niveles = new ArrayList<>();
+        Set<T> visitados = new HashSet<>();
+        Queue<T> cola = new LinkedList<>();
+        visitados.add(inicio);
+        cola.add(inicio);
+        while (!cola.isEmpty()) {
+            int verticesEnEsteNivel = cola.size();
+            List<T> nivelActual = new ArrayList<>();
+            for (int i = 0; i < verticesEnEsteNivel; i++) {
+                T actual = cola.poll();
+                nivelActual.add(actual);
+                for (Arista<T> arista : adyacencias.get(actual)) {
+                    T vecino = arista.getDestino();
+                    if (visitados.add(vecino)) {
+                        cola.add(vecino);
+                    }
+                }
+            }
+            niveles.add(nivelActual);
+        }
+        return niveles;
+    }
+
+    public List<T> dfs(T inicio) {
+        validarVertice(inicio);
+        List<T> recorrido = new ArrayList<>();
+        dfsRecursivo(inicio, new HashSet<>(), recorrido);
+        return recorrido;
+    }
+
+    private void dfsRecursivo(T actual, Set<T> visitados, List<T> recorrido) {
+        visitados.add(actual);
+        recorrido.add(actual);
+        for (Arista<T> arista : adyacencias.get(actual)) {
+            T vecino = arista.getDestino();
+            if (!visitados.contains(vecino)) {
+                dfsRecursivo(vecino, visitados, recorrido);
+            }
+        }
     }
 
     private void validarVertice(T vertice) {
