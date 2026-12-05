@@ -30,6 +30,7 @@ public class Arista<T> {
 
     @Override
     public String toString() {
-        return destino + " (" + peso + ")";
+        String pesoTexto = peso == Math.rint(peso) ? String.valueOf((long) peso) : String.valueOf(peso);
+        return destino + " (" + pesoTexto + ")";
     }
 }
