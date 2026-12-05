@@ -1,5 +1,8 @@
 package com.mjallerp.service;
 
+import com.mjallerp.graph.Arista;
+import com.mjallerp.graph.GrafoDirigido;
+import com.mjallerp.graph.Ruta;
 import com.mjallerp.model.TipoUnidad;
 import com.mjallerp.model.UnidadHospitalaria;
 import com.mjallerp.tree.ArbolGeneral;
@@ -11,12 +14,14 @@ import java.util.List;
 public class HospitalService {
 
     private final ArbolGeneral<UnidadHospitalaria> organigrama;
+    private final GrafoDirigido<UnidadHospitalaria> redTraslados;
 
     public HospitalService(UnidadHospitalaria hospital) {
         if (hospital == null || hospital.getTipo() != TipoUnidad.HOSPITAL) {
             throw new IllegalArgumentException("La raíz del organigrama debe ser una unidad de tipo Hospital");
         }
         this.organigrama = new ArbolGeneral<>(hospital);
+        this.redTraslados = new GrafoDirigido<>();
     }
 
     private NodoArbol<UnidadHospitalaria> buscarNodo(String codigo) {
@@ -57,6 +62,9 @@ public class HospitalService {
         NodoArbol<UnidadHospitalaria> padre = obtenerNodo(codigoPadre);
         validarJerarquia(nueva, padre.getDato());
         organigrama.insertar(padre, nueva);
+        if (nueva.puedeRecibirPacientes()) {
+            redTraslados.agregarVertice(nueva);
+        }
     }
 
     private void validarJerarquia(UnidadHospitalaria unidad, UnidadHospitalaria padre) {
@@ -116,7 +124,9 @@ public class HospitalService {
                     + " porque tiene " + nodo.cantidadHijos() + " unidad(es) dependiente(s): "
                     + unidadesDependientes(codigo) + ". Reubíquelas o elimínelas primero");
         }
-        return organigrama.eliminarHoja(nodo);
+        UnidadHospitalaria eliminada = organigrama.eliminarHoja(nodo);
+        redTraslados.eliminarVertice(eliminada);
+        return eliminada;
     }
 
     public void reubicarUnidad(String codigo, String codigoNuevoPadre) {
@@ -147,5 +157,88 @@ public class HospitalService {
 
     public int totalUnidades() {
         return organigrama.tamano();
+    }
+
+    private UnidadHospitalaria obtenerUnidadAsistencial(String codigo) {
+        UnidadHospitalaria unidad = obtenerNodo(codigo).getDato();
+        if (!unidad.puedeRecibirPacientes()) {
+            throw new IllegalArgumentException(unidad.getNombre() + " es de tipo " + unidad.getTipo()
+                    + " y no participa en la red de traslados de pacientes");
+        }
+        return unidad;
+    }
+
+    public void registrarTraslado(String codigoOrigen, String codigoDestino, double minutos) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        redTraslados.agregarConexion(origen, destino, minutos);
+    }
+
+    public boolean eliminarTraslado(String codigoOrigen, String codigoDestino) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        return redTraslados.eliminarConexion(origen, destino);
+    }
+
+    public void modificarTiempoTraslado(String codigoOrigen, String codigoDestino, double nuevosMinutos) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        redTraslados.modificarPeso(origen, destino, nuevosMinutos);
+    }
+
+    public boolean existeTrasladoDirecto(String codigoOrigen, String codigoDestino) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        return redTraslados.existeConexionDirecta(origen, destino);
+    }
+
+    public List<Arista<UnidadHospitalaria>> remisionesDesde(String codigo) {
+        return redTraslados.conexionesDe(obtenerUnidadAsistencial(codigo));
+    }
+
+    public int remisionesEnviadas(String codigo) {
+        return redTraslados.gradoSalida(obtenerUnidadAsistencial(codigo));
+    }
+
+    public int remisionesRecibidas(String codigo) {
+        return redTraslados.gradoEntrada(obtenerUnidadAsistencial(codigo));
+    }
+
+    public List<List<UnidadHospitalaria>> explorarRedPorNiveles(String codigoInicio) {
+        return redTraslados.bfs(obtenerUnidadAsistencial(codigoInicio));
+    }
+
+    public List<UnidadHospitalaria> explorarRedEnProfundidad(String codigoInicio) {
+        return redTraslados.dfs(obtenerUnidadAsistencial(codigoInicio));
+    }
+
+    public boolean existeRutaTraslado(String codigoOrigen, String codigoDestino) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        return redTraslados.existeCamino(origen, destino);
+    }
+
+    public Ruta<UnidadHospitalaria> rutaConMenosTraslados(String codigoOrigen, String codigoDestino) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        return redTraslados.caminoMenosSaltos(origen, destino);
+    }
+
+    public Ruta<UnidadHospitalaria> rutaMasRapida(String codigoOrigen, String codigoDestino) {
+        UnidadHospitalaria origen = obtenerUnidadAsistencial(codigoOrigen);
+        UnidadHospitalaria destino = obtenerUnidadAsistencial(codigoDestino);
+        return redTraslados.rutaMenorCosto(origen, destino);
+    }
+
+    public String verRedTraslados() {
+        return redTraslados.representacion();
+    }
+
+    public int totalUnidadesEnRed() {
+        return redTraslados.cantidadVertices();
+    }
+
+    public int totalTraslados() {
+        return redTraslados.cantidadConexiones();
     }
 }
