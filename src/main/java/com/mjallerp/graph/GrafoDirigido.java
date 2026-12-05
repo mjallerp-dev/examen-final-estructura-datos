@@ -2,11 +2,14 @@ package com.mjallerp.graph;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.Set;
 
@@ -194,6 +197,86 @@ public class GrafoDirigido<T> {
                 dfsRecursivo(vecino, visitados, recorrido);
             }
         }
+    }
+
+    public boolean existeCamino(T origen, T destino) {
+        return caminoMenosSaltos(origen, destino).existe();
+    }
+
+    public Ruta<T> caminoMenosSaltos(T origen, T destino) {
+        validarVertice(origen);
+        validarVertice(destino);
+        Map<T, T> anteriores = new HashMap<>();
+        Set<T> visitados = new HashSet<>();
+        Queue<T> cola = new LinkedList<>();
+        visitados.add(origen);
+        cola.add(origen);
+        while (!cola.isEmpty()) {
+            T actual = cola.poll();
+            if (actual.equals(destino)) {
+                List<T> camino = reconstruirCamino(anteriores, origen, destino);
+                return new Ruta<>(camino, costoDeCamino(camino));
+            }
+            for (Arista<T> arista : adyacencias.get(actual)) {
+                T vecino = arista.getDestino();
+                if (visitados.add(vecino)) {
+                    anteriores.put(vecino, actual);
+                    cola.add(vecino);
+                }
+            }
+        }
+        return Ruta.inexistente();
+    }
+
+    public Ruta<T> rutaMenorCosto(T origen, T destino) {
+        validarVertice(origen);
+        validarVertice(destino);
+        Map<T, Double> distancias = new HashMap<>();
+        Map<T, T> anteriores = new HashMap<>();
+        Set<T> definitivos = new HashSet<>();
+        PriorityQueue<EntradaCola<T>> cola = new PriorityQueue<>(Comparator.comparingDouble(EntradaCola::distancia));
+        distancias.put(origen, 0.0);
+        cola.add(new EntradaCola<>(origen, 0.0));
+        while (!cola.isEmpty()) {
+            T actual = cola.poll().vertice();
+            if (!definitivos.add(actual)) {
+                continue;
+            }
+            if (actual.equals(destino)) {
+                return new Ruta<>(reconstruirCamino(anteriores, origen, destino), distancias.get(destino));
+            }
+            for (Arista<T> arista : adyacencias.get(actual)) {
+                T vecino = arista.getDestino();
+                double nuevaDistancia = distancias.get(actual) + arista.getPeso();
+                if (nuevaDistancia < distancias.getOrDefault(vecino, Double.POSITIVE_INFINITY)) {
+                    distancias.put(vecino, nuevaDistancia);
+                    anteriores.put(vecino, actual);
+                    cola.add(new EntradaCola<>(vecino, nuevaDistancia));
+                }
+            }
+        }
+        return Ruta.inexistente();
+    }
+
+    private List<T> reconstruirCamino(Map<T, T> anteriores, T origen, T destino) {
+        LinkedList<T> camino = new LinkedList<>();
+        T actual = destino;
+        while (actual != null) {
+            camino.addFirst(actual);
+            actual = actual.equals(origen) ? null : anteriores.get(actual);
+        }
+        return camino;
+    }
+
+    private double costoDeCamino(List<T> camino) {
+        double total = 0;
+        for (int i = 0; i < camino.size() - 1; i++) {
+            total += pesoConexion(camino.get(i), camino.get(i + 1));
+        }
+        return total;
+    }
+
+    private record EntradaCola<T>(T vertice, double distancia) {
     }
 
     private void validarVertice(T vertice) {
